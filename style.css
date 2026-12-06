@@ -55,3 +55,4 @@ a{color:#0b6b8a}
 .box.sched{background:linear-gradient(90deg,#9aa8b5 25%,#f08c3a 25% 50%,#f2c230 50% 75%,#2f9e6b 75%);border-color:#6b7a86}
 .tag.s0{background:#e7ecf1;color:#41505e}.tag.s1{background:#fde7d6;color:#a2440b}.tag.s2{background:#fdf3cf;color:#7a5d00}.tag.s3{background:#dcf3e7;color:#17663f}
 .sched-key{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.answer h4{margin:6px 0 4px;font-size:15px}

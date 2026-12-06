@@ -74,6 +74,8 @@ map.on("load", async () => {
   map.on("click", (e) => { if (!e.defaultPrevented) checkHome([e.lngLat.lng, e.lngLat.lat]); });
 
   await Promise.all([loadCons(), loadAreas(), loadPipes(), loadSched()]);
+  const at = /at=([\d.]+),([\d.]+)/.exec(location.hash); // 分享連結：#at=經度,緯度
+  if (at) checkHome([+at[1], +at[2]]);
   loadStats();
   setInterval(refreshStatus, 60_000);
 });
@@ -181,7 +183,7 @@ function schedHTML(p) {
     <span class="tag s${p.status}">${esc(p.statusName)}</span><span class="muted">${SCHED_HINT[p.status] || ""}</span><br>
     ${p.outline ? `📍 範圍：${esc(p.outline)}<br>` : ""}
     ${p.start ? `🛠 預定開工：${ymdTW(p.start)}<br>` : ""}
-    ${p.end ? `✅ ${endLabel}：<b>${ymdTW(p.end)}</b><br>` : ""}
+    ${p.end ? `✅ ${endLabel}：<b>${ymdTW(p.end)}</b>${p.status < 3 && p.end < new Date().toISOString().slice(0, 10) ? `<span class="muted">（已過預定日，市府尚未更新狀態）</span>` : ""}<br>` : ""}
     ${p.company ? `🏗 ${esc(p.company)}<br>` : ""}
     ${p.docNum ? `<span class="muted">公告 ${ymdTW(p.docDate)} ${esc(p.docNum)}</span><br>` : ""}
     ${p.note ? `<span class="muted">${esc(p.note)}</span>` : ""}`;
@@ -246,6 +248,7 @@ async function checkHome(p, label = "") {
   const el = document.createElement("div"); el.className = "pin";
   homeMarker = new maplibregl.Marker({ element: el }).setLngLat(p).addTo(map);
   userPos = p; renderToday();
+  history.replaceState(null, "", `#at=${p[0].toFixed(6)},${p[1].toFixed(6)}`);
   switchTab("home"); sheet.classList.remove("min");
   $("#home-result").innerHTML = `<p class="muted">查詢中…</p>`;
   map.flyTo({ center: p, zoom: Math.max(map.getZoom(), 17) });
