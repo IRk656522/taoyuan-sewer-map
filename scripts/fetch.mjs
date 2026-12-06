@@ -153,6 +153,29 @@ async function pipesFor(botName) {
   return [...pipes.values()];
 }
 
+// TOWN_ID 例：6800700 → 第 7 區（龜山）
+const TOWNS = ["", "桃園區", "中壢區", "大溪區", "楊梅區", "蘆竹區", "大園區", "龜山區", "八德區", "龍潭區", "平鎮區", "新屋區", "觀音區", "復興區"];
+const townName = (id) => TOWNS[+String(id || "").slice(3, 6)] || "未知";
+
+export function buildStats(features) {
+  const r1 = (m) => Math.round(m / 100) / 10; // 公尺 → 公里，一位小數
+  const byTown = {}, byYear = {};
+  let total = 0;
+  for (const { properties: p } of features) {
+    total += p.len;
+    const t = (byTown[p.town] ||= { m: 0, count: 0, sys: {} });
+    t.m += p.len; t.count++; t.sys[p.sys] = (t.sys[p.sys] || 0) + p.len;
+    const y = p.date && p.date >= "1990" ? p.date.slice(0, 4) : "不明";
+    byYear[y] = (byYear[y] || 0) + p.len;
+  }
+  return {
+    updated: twDate(), count: features.length, km: Math.round(total / 1000),
+    byTown: Object.fromEntries(Object.entries(byTown).sort((a, b) => b[1].m - a[1].m)
+      .map(([k, v]) => [k, { km: r1(v.m), count: v.count, sys: Object.fromEntries(Object.entries(v.sys).map(([s, m]) => [s, r1(m)])) }])),
+    byYear: Object.fromEntries(Object.entries(byYear).sort().map(([k, v]) => [k, r1(v)])),
+  };
+}
+
 const dotnetDate = (s) => { const m = /Date\((-?\d+)\)/.exec(s || ""); return m ? new Date(+m[1] + 8 * 3600e3).toISOString().slice(0, 10) : ""; };
 
 async function pipes() {
@@ -164,7 +187,7 @@ async function pipes() {
       if (!geom) continue;
       out.push({
         type: "Feature", geometry: geom,
-        properties: { sys: bot ? `${bot}BOT` : "市府", dia: p.DIA || 0, mat: p.PI_MAT || "", len: Math.round(p.PI_LENG || 0), proj: p.CONS_TIT || "", date: dotnetDate(p.CONS_DATE) },
+        properties: { sys: bot ? `${bot}BOT` : "市府", dia: p.DIA || 0, mat: p.PI_MAT || "", len: Math.round(p.PI_LENG || 0), proj: p.CONS_TIT || "", date: dotnetDate(p.CONS_DATE), town: townName(p.TOWN_ID) },
       });
     }
     console.log(`pipes ${bot || "市府"}: ${list.length} 條`);
@@ -173,9 +196,16 @@ async function pipes() {
   out.sort((a, b) => (a.properties.sys + JSON.stringify(a.geometry.coordinates[0])).localeCompare(b.properties.sys + JSON.stringify(b.geometry.coordinates[0])));
   // 一行一條，排序固定，git diff 才看得懂
   await writeFile(DATA + "pipes.geojson", '{"type":"FeatureCollection","features":[\n' + out.map((f) => JSON.stringify(f)).join(",\n") + "\n]}\n");
-  const km = Math.round(out.reduce((s, f) => s + f.properties.len, 0) / 1000);
-  await writeFile(DATA + "pipes-stats.json", JSON.stringify({ updated: twDate(), count: out.length, km }));
-  console.log(`pipes 共 ${out.length} 條，約 ${km} 公里`);
+  const stats = buildStats(out);
+  await writeFile(DATA + "pipes-stats.json", JSON.stringify(stats));
+  // 每週留一筆快照，之後可以畫各區成長
+  const histPath = DATA + "stats-history.json";
+  const hist = existsSync(histPath) ? JSON.parse(await readFile(histPath, "utf8")) : [];
+  const snap = { date: stats.updated, km: stats.km, count: stats.count, byTown: Object.fromEntries(Object.entries(stats.byTown).map(([t, v]) => [t, v.km])) };
+  if (hist.at(-1)?.date === snap.date) hist.pop();
+  hist.push(snap);
+  await writeFile(histPath, JSON.stringify(hist));
+  console.log(`pipes 共 ${stats.count} 條，約 ${stats.km} 公里`);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {

@@ -36,6 +36,7 @@
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="today" class="on">今天在挖 <b id="today-count">–</b></button>
     <button role="tab" data-tab="home">我家查詢</button>
+    <button role="tab" data-tab="progress">建設進度</button>
     <button role="tab" data-tab="about">說明</button>
   </nav>
   <div class="panel on" data-panel="today">
@@ -44,6 +45,9 @@
   </div>
   <div class="panel" data-panel="home">
     <div id="home-result"><p class="muted">輸入地址、按 ◎ 用目前位置，或直接在地圖上點一下你家。</p></div>
+  </div>
+  <div class="panel" data-panel="progress">
+    <div id="progress"><p class="muted">載入中…</p></div>
   </div>
   <div class="panel" data-panel="about">
     <p>資料來自<a href="https://sewergis.tycg.gov.tw/Map/PeopleMap" target="_blank" rel="noopener">桃園市下水道雲端智慧管理系統（民眾版）</a>，每天自動更新。</p>

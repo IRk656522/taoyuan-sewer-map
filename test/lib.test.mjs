@@ -35,3 +35,14 @@ assert.equal(daysLeft({ stop: "2026/12/09" }, new Date("2026-12-06T10:00:00+08:0
 assert.equal(daysLeft({ stop: "2026/12/06" }, new Date("2026-12-06T23:00:00+08:00")), 1);
 assert.ok(startsToday({ Start: "2026/12/06" }, new Date("2026-12-06T01:00:00+08:00")));
 console.log("ok2");
+import { buildStats } from "../scripts/fetch.mjs";
+const st = buildStats([
+  { properties: { len: 1500, town: "桃園區", sys: "市府", date: "2005-03-01" } },
+  { properties: { len: 500, town: "桃園區", sys: "桃園BOT", date: "2015-01-01" } },
+  { properties: { len: 1000, town: "龜山區", sys: "市府", date: "" } },
+]);
+assert.equal(st.km, 3);
+assert.deepEqual(Object.keys(st.byTown), ["桃園區", "龜山區"]);
+assert.equal(st.byTown["桃園區"].km, 2);
+assert.deepEqual(st.byYear, { 2005: 1.5, 2015: 0.5, 不明: 1 });
+console.log("ok3");

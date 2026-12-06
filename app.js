@@ -151,7 +151,45 @@ async function loadStats() {
   try {
     const s = await (await fetch("data/pipes-stats.json")).json();
     $("#facts").innerHTML = `<li>已完工污水管約 <b>${s.km.toLocaleString()}</b> 公里（${s.count.toLocaleString()} 段）</li><li>可接管公告區 ${areas.features.length} 區</li><li>管線資料更新：${s.updated}</li>`;
+    if (s.byTown) renderProgress(s);
   } catch {}
+}
+
+function renderProgress(s) {
+  // 依完工年份累積
+  const years = Object.entries(s.byYear).filter(([y]) => /^\d{4}$/.test(y));
+  let acc = 0;
+  const pts = years.map(([y, km]) => [+y, (acc += km)]);
+  const unknown = s.byYear["不明"] || 0;
+  const W = 340, H = 150, P = { l: 34, r: 10, t: 12, b: 22 };
+  const x0 = pts[0]?.[0] ?? 2000, x1 = pts.at(-1)?.[0] ?? 2026, yMax = Math.max(1, acc);
+  const X = (x) => P.l + ((x - x0) / Math.max(1, x1 - x0)) * (W - P.l - P.r);
+  const Y = (v) => H - P.b - (v / yMax) * (H - P.t - P.b);
+  const step = yMax > 400 ? 200 : yMax > 200 ? 100 : 50;
+  const grid = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step)
+    .map((v) => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e8eb"/><text x="${P.l - 4}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("");
+  const xt = [x0, Math.round((x0 + x1) / 2), x1].map((x) => `<text x="${X(x)}" y="${H - 6}" text-anchor="middle">${x}</text>`).join("");
+  const line = pts.map(([x, v], i) => `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(v).toFixed(1)}`).join("");
+  const last = pts.at(-1);
+  const chart = pts.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="污水管累積完工公里數">
+      ${grid}${xt}
+      <path d="${line} L${X(last[0])},${Y(0)} L${X(pts[0][0])},${Y(0)}Z" fill="#e8742b22"/>
+      <path d="${line}" fill="none" stroke="#e8742b" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="${X(last[0])}" cy="${Y(last[1])}" r="4" fill="#e8742b"/>
+    </svg>` : "";
+
+  const max = Math.max(...Object.values(s.byTown).map((t) => t.km));
+  const bars = Object.entries(s.byTown).filter(([t]) => t !== "未知").map(([t, v]) => `
+    <div class="bar"><span class="bt">${esc(t)}</span><span class="bw"><i style="width:${(v.km / max * 100).toFixed(1)}%"></i></span><span class="bv">${v.km}</span></div>`).join("");
+  const none = ["桃園區", "中壢區", "大溪區", "楊梅區", "蘆竹區", "大園區", "龜山區", "八德區", "龍潭區", "平鎮區", "新屋區", "觀音區", "復興區"].filter((t) => !s.byTown[t]);
+
+  $("#progress").innerHTML = `
+    <p class="big"><b>${s.km.toLocaleString()}</b> 公里<span class="muted">　已完工污水管（${s.updated}）</span></p>
+    <h3 class="h">每年累積完工</h3>${chart}
+    ${unknown ? `<p class="muted">另有 ${unknown} 公里沒有完工日期，未算進圖中。</p>` : ""}
+    <h3 class="h">各區已完工（公里）</h3>${bars}
+    ${none.length ? `<p class="muted">還沒有完工資料：${none.join("、")}</p>` : ""}
+    <p class="muted">依竣工圖資的施工日期統計，含市府自辦與桃園、中壢、埔頂 BOT。</p>`;
 }
 
 // ---- 我家查詢 ----
