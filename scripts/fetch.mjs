@@ -53,21 +53,48 @@ async function construction() {
     properties: { ...Object.fromEntries(keep.map((k) => [k, c[k] ?? ""])), cat: category(c) },
   })).filter((f) => f.geometry);
   const date = twDate();
-  const fc = { type: "FeatureCollection", updated: twNow().toISOString().replace("Z", "+08:00"), features };
-  await writeFile(DATA + "construction.geojson", JSON.stringify(fc));
-  await mkdir(DATA + "history", { recursive: true });
-  await writeFile(DATA + `history/${date}.json`, JSON.stringify(features.map((f) => ({ ...f.properties, coord: f.geometry.coordinates }))));
 
-  // 每個案件第一次 / 最後一次出現的日期，給「挖了又挖」統計用
+  // 每個案件第一次 / 最後一次出現的日期（從開始記錄起），給「新開工」和「挖了又挖」用
   const idxPath = DATA + "cases.json";
   const idx = existsSync(idxPath) ? JSON.parse(await readFile(idxPath, "utf8")) : {};
   for (const f of features) {
     const p = f.properties;
-    const c = idx[p.CaseID] ||= { name: p.ConstName, loc: p.SLocation, town: p.Addtownship, vill: p.VillName, cat: p.cat, coord: f.geometry.coordinates, first: date };
-    c.last = date; c.start = p.Start; c.stop = p.stop;
+    const c = idx[p.CaseID] ||= { name: p.ConstName, loc: p.SLocation, town: p.Addtownship, vill: p.VillName, cat: p.cat, coord: firstPt(f.geometry), first: date };
+    c.last = date; c.start = p.Start; c.stop = p.stop; c.traffic = p.NLStr;
   }
+  const cases = Object.entries(idx);
+  for (const f of features) {
+    const p = f.properties, me = firstPt(f.geometry);
+    p.first = idx[p.CaseID].first;
+    // 150 公尺內、從開始記錄以來的其他案件數（不同 CaseID）
+    p.nearby = cases.filter(([id, c]) => id !== p.CaseID && meters(me, c.coord) < 150).length;
+  }
+
+  const fc = { type: "FeatureCollection", updated: twNow().toISOString().replace("Z", "+08:00"), features };
+  await writeFile(DATA + "construction.geojson", JSON.stringify(fc));
+  await mkdir(DATA + "history", { recursive: true });
+  await writeFile(DATA + `history/${date}.json`, JSON.stringify(features.map((f) => ({ ...f.properties, coord: f.geometry.coordinates }))));
   await writeFile(idxPath, JSON.stringify(idx));
-  console.log(`construction: ${features.length} 筆（污水 ${features.filter((f) => f.properties.cat === "sewage").length}）`);
+  await writeFile(DATA + "feed.xml", rss(cases));
+  console.log(`construction: ${features.length} 筆（污水 ${features.filter((f) => f.properties.cat === "sewage").length}），累計 ${cases.length} 案`);
+}
+
+const firstPt = (g) => (g.type === "Point" ? g.coordinates : g.coordinates[0]);
+function meters(a, b) {
+  const k = Math.cos(a[1] * Math.PI / 180) * 111320;
+  return Math.hypot((a[0] - b[0]) * k, (a[1] - b[1]) * 110540);
+}
+
+const SITE = "https://irk656522.github.io/taoyuan-sewer-map/";
+const xml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
+function rss(cases) {
+  const items = cases.filter(([, c]) => c.cat === "sewage")
+    .sort((a, b) => (b[1].first + b[0]).localeCompare(a[1].first + a[0])).slice(0, 60)
+    .map(([id, c]) => `<item><title>${xml(`${c.town}｜${c.loc}`)}</title><link>${SITE}#case=${xml(id)}</link><guid isPermaLink="false">${xml(id)}</guid>`
+      + `<pubDate>${new Date(c.first + "T06:00:00+08:00").toUTCString()}</pubDate>`
+      + `<description>${xml(`${c.name}。工期 ${c.start}～${c.stop}${c.traffic ? `。${c.traffic}` : ""}`)}</description></item>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>桃園污水管施工（新案件）</title><link>${SITE}</link>`
+    + `<description>桃園市每天新出現的污水下水道施工</description><language>zh-TW</language>\n${items}\n</channel></rss>\n`;
 }
 
 async function areas() {

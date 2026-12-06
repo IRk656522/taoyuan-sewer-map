@@ -30,7 +30,7 @@ html,body{margin:0;height:100%;font:15px/1.5 -apple-system,"PingFang TC","Noto S
 .list .t{font-weight:600}
 .list .m{font-size:13px;color:var(--muted)}
 .tag{display:inline-block;font-size:12px;border-radius:6px;padding:0 6px;margin-right:4px;font-weight:600}
-.tag.live{background:#fde4e2;color:#b42318}.tag.off{background:#eef1f2;color:#5f6d76}.tag.traffic{background:#fff1d6;color:#8a5a00}.tag.ok{background:#dcf3e7;color:#17663f}.tag.no{background:#eef1f2;color:#5f6d76}
+.tag.live{background:#fde4e2;color:#b42318}.tag.off{background:#eef1f2;color:#5f6d76}.tag.traffic{background:#fff1d6;color:#8a5a00}.tag.new{background:#e3ecff;color:#1d4fc4}.tag.ok{background:#dcf3e7;color:#17663f}.tag.no{background:#eef1f2;color:#5f6d76}
 .answer{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .answer h3{margin:0 0 4px;font-size:15px}
 .answer p{margin:2px 0;font-size:14px}

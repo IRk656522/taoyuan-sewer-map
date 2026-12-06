@@ -30,3 +30,8 @@ const d = distToGeometry([121.0, 24.0001], { type: "LineString", coordinates: [[
 assert.ok(Math.abs(d - 11.1) < 0.5, d);
 assert.ok(Math.abs(dist([121, 24], [121, 24.01]) - 1112) < 5);
 console.log("ok");
+import { daysLeft, startsToday } from "../lib.js";
+assert.equal(daysLeft({ stop: "2026/12/09" }, new Date("2026-12-06T10:00:00+08:00")), 4);
+assert.equal(daysLeft({ stop: "2026/12/06" }, new Date("2026-12-06T23:00:00+08:00")), 1);
+assert.ok(startsToday({ Start: "2026/12/06" }, new Date("2026-12-06T01:00:00+08:00")));
+console.log("ok2");

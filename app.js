@@ -1,4 +1,4 @@
-import { workStatus, STATUS_LABEL, dist, distToGeometry, inPolygon, firstCoord } from "./lib.js";
+import { workStatus, STATUS_LABEL, daysLeft, startsToday, dist, distToGeometry, inPolygon, firstCoord } from "./lib.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -76,6 +76,9 @@ async function loadCons() {
     cons = await (await fetch("data/construction.geojson", { cache: "no-cache" })).json();
   } catch { $("#today-note").textContent = "施工資料載入失敗，請稍後再試。"; return; }
   refreshStatus();
+  const m = /case=([^&]+)/.exec(location.hash); // RSS 連結
+  const f = m && cons.features.find((x) => x.properties.CaseID === decodeURIComponent(m[1]));
+  if (f) { map.jumpTo({ center: firstCoord(f.geometry), zoom: 16 }); showConsPopup(f); }
 }
 
 function refreshStatus() {
@@ -97,7 +100,7 @@ function renderToday() {
     const p = f.properties;
     const d = userPos ? fmtDist(dist(userPos, firstCoord(f.geometry))) + "・" : "";
     return `<li data-i="${cons.features.indexOf(f)}">
-      <div><span class="tag ${p.status === "live" ? "live" : "off"}">${STATUS_LABEL[p.status]}</span>${p.NLStr ? `<span class="tag traffic">${esc(shortTraffic(p.NLStr))}</span>` : ""}</div>
+      <div>${tags(p)}${p.NLStr ? `<span class="tag traffic">${esc(shortTraffic(p.NLStr))}</span>` : ""}</div>
       <div class="t">${esc(p.SLocation)}</div>
       <div class="m">${d}${esc(p.Addtownship)}${esc(p.VillName)}・${esc(p.Start)}～${esc(p.stop)}</div>
     </li>`;
@@ -113,6 +116,12 @@ $("#today-list").addEventListener("click", (e) => {
   sheet.classList.add("min");
 });
 
+function tags(p) {
+  const now = new Date(), left = daysLeft(p, now);
+  return `<span class="tag ${p.status === "live" ? "live" : "off"}">${STATUS_LABEL[p.status]}</span>`
+    + (startsToday(p, now) ? `<span class="tag new">今天開工</span>` : left != null && left <= 3 ? `<span class="tag ok">剩 ${left} 天</span>` : left != null ? `<span class="tag off">還有 ${left} 天</span>` : "");
+}
+
 function shortTraffic(s) { return s.length > 14 ? s.slice(0, 14) + "…" : s; }
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} 公尺` : `${(m / 1000).toFixed(1)} 公里`);
 
@@ -121,11 +130,12 @@ function showConsPopup(f) {
   const c = f.geometry.type === "Point" ? f.geometry.coordinates : f.geometry.coordinates[0];
   new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(c).setHTML(`
     <h4>${esc(p.ConstName)}</h4>
-    <span class="tag ${p.status === "live" ? "live" : "off"}">${STATUS_LABEL[p.status] || ""}</span><br>
+    ${tags(p)}<br>
     📍 ${esc(p.SLocation)}<br>
     📅 ${esc(p.Start)}～${esc(p.stop)}<br>
     🕗 ${esc(p.ConstTime)}<br>
     ${p.NLStr ? `🚧 ${esc(p.NLStr)}<br>` : ""}
+    ${p.nearby ? `🔁 附近 150 公尺內另有 ${p.nearby} 件工程紀錄<br>` : ""}
     <span class="muted">${esc(p.PPBName)}／${esc(p.Factory)}</span>`).addTo(map);
 }
 

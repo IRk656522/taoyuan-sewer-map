@@ -68,3 +68,12 @@ export function inPolygon(p, g) {
 export function firstCoord(g) {
   return g.type === "Point" ? g.coordinates : g.coordinates[0];
 }
+
+// 距離工期結束還有幾天（含今天）；沒有結束日回傳 null
+export function daysLeft(p, now = new Date()) {
+  if (!p.stop) return null;
+  const today = new Date(new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10));
+  const end = new Date(ymd(p.stop));
+  return Math.round((end - today) / 864e5) + 1;
+}
+export const startsToday = (p, now = new Date()) => ymd(p.Start) === new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10);
