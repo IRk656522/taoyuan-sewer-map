@@ -330,4 +330,9 @@ $("#legend").addEventListener("change", (e) => {
   ids.forEach((l) => map.getLayer(l) && map.setLayoutProperty(l, "visibility", vis));
 });
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+  // 新版 service worker 接手時重新整理一次，確保看到最新版
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+}
