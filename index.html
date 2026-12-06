@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>桃園污水管地圖｜今天哪裡在挖、我家有沒有污水管</title>
+<meta name="description" content="桃園市污水下水道每日施工位置、已完工污水管線、可接管公告區，一張地圖看懂。">
+<meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>桃園污水管地圖</h1>
+  <form id="search" class="search" autocomplete="off">
+    <input id="q" type="search" placeholder="輸入地址，查你家附近" aria-label="地址">
+    <button type="submit" aria-label="搜尋">查</button>
+  </form>
+  <button id="locate" class="icon-btn" aria-label="用我的位置" title="用我的位置">◎</button>
+</header>
+
+<div id="map" aria-label="地圖"></div>
+
+<div class="legend" id="legend">
+  <label><input type="checkbox" data-layer="cons" checked><i class="dot red"></i>今日污水施工</label>
+  <label><input type="checkbox" data-layer="cons-other"><i class="dot grey"></i>雨水/其他施工</label>
+  <label><input type="checkbox" data-layer="pipes" checked><i class="line orange"></i>已完工污水管</label>
+  <label><input type="checkbox" data-layer="areas" checked><i class="box green"></i>可接管公告區</label>
+</div>
+
+<section class="sheet" id="sheet">
+  <button class="grip" id="grip" aria-label="展開或收合"></button>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="today" class="on">今天在挖 <b id="today-count">–</b></button>
+    <button role="tab" data-tab="home">我家查詢</button>
+    <button role="tab" data-tab="about">說明</button>
+  </nav>
+  <div class="panel on" data-panel="today">
+    <p class="muted" id="today-note">載入中…</p>
+    <ul class="list" id="today-list"></ul>
+  </div>
+  <div class="panel" data-panel="home">
+    <div id="home-result"><p class="muted">輸入地址、按 ◎ 用目前位置，或直接在地圖上點一下你家。</p></div>
+  </div>
+  <div class="panel" data-panel="about">
+    <p>資料來自<a href="https://sewergis.tycg.gov.tw/Map/PeopleMap" target="_blank" rel="noopener">桃園市下水道雲端智慧管理系統（民眾版）</a>，每天自動更新。</p>
+    <ul class="facts" id="facts"></ul>
+    <p class="muted">本站非官方網站。管線位置為竣工圖資，實際接管請以<a href="https://wrb.tycg.gov.tw/" target="_blank" rel="noopener">桃園市政府水務局</a>公告為準。</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="app.js" type="module"></script>
+</body>
+</html>

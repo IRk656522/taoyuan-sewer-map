@@ -1,0 +1,232 @@
+import { workStatus, STATUS_LABEL, dist, distToGeometry, inPolygon, firstCoord } from "./lib.js";
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const SYS_COLOR = ["match", ["get", "sys"], "桃園BOT", "#d9480f", "中壢BOT", "#c2255c", "埔頂BOT", "#9c36b5", "#e8742b"];
+
+const map = new maplibregl.Map({
+  container: "map",
+  center: [121.25, 24.95], zoom: 10.5, maxZoom: 19,
+  attributionControl: { compact: true },
+  style: {
+    version: 8,
+    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
+    sources: {
+      emap: {
+        type: "raster", tileSize: 256, maxzoom: 19,
+        tiles: ["https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}"],
+        attribution: '底圖 © <a href="https://maps.nlsc.gov.tw/">國土測繪中心</a>｜資料 © 桃園市政府',
+      },
+    },
+    layers: [{ id: "emap", type: "raster", source: "emap" }],
+  },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+
+let cons = { features: [] }, areas = { features: [] }, pipesData = { features: [] };
+let homeMarker = null;
+
+map.on("load", async () => {
+  map.addSource("areas", { type: "geojson", data: "data/areas.geojson" });
+  map.addLayer({ id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": "#2f9e6b", "fill-opacity": 0.15 } });
+  map.addLayer({ id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#2f9e6b", "line-width": 1.5 } });
+
+  map.addSource("pipes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({
+    id: "pipes", type: "line", source: "pipes",
+    layout: { "line-cap": "round" },
+    paint: {
+      "line-color": SYS_COLOR,
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.6, 14, 1.6, 17, ["+", 2.5, ["min", 4, ["/", ["get", "dia"], 300]]]],
+    },
+  });
+
+  map.addSource("cons", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  const consPaint = (color) => ({
+    "circle-color": ["case", ["==", ["get", "status"], "live"], color, "#ffffff"],
+    "circle-stroke-color": color, "circle-stroke-width": 3,
+    "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 15, 9],
+  });
+  map.addLayer({ id: "cons-other", type: "circle", source: "cons", filter: ["!=", ["get", "cat"], "sewage"], paint: consPaint("#8a959b"), layout: { visibility: "none" } });
+  map.addLayer({ id: "cons-line", type: "line", source: "cons", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": "#e0362c", "line-width": 5, "line-opacity": 0.7 } });
+  map.addLayer({ id: "cons", type: "circle", source: "cons", filter: ["all", ["==", ["get", "cat"], "sewage"], ["==", ["geometry-type"], "Point"]], paint: consPaint("#e0362c") });
+
+  for (const id of ["cons", "cons-other", "cons-line"]) {
+    map.on("click", id, (e) => { e.preventDefault(); showConsPopup(e.features[0]); });
+    map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", id, () => (map.getCanvas().style.cursor = ""));
+  }
+  map.on("click", "pipes", (e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    const p = e.features[0].properties;
+    new maplibregl.Popup().setLngLat(e.lngLat).setHTML(
+      `<h4>已完工污水管</h4>${p.dia ? `管徑 ${p.dia} mm・` : ""}${esc(p.mat)}${p.len ? `・${p.len} m` : ""}<br>${esc(p.sys)}${p.date ? `・${p.date.slice(0, 4)} 年` : ""}<br><span class="muted">${esc(p.proj)}</span>`
+    ).addTo(map);
+  });
+  map.on("click", (e) => { if (!e.defaultPrevented) checkHome([e.lngLat.lng, e.lngLat.lat]); });
+
+  await Promise.all([loadCons(), loadAreas(), loadPipes()]);
+  loadStats();
+  setInterval(refreshStatus, 60_000);
+});
+
+async function loadCons() {
+  try {
+    cons = await (await fetch("data/construction.geojson", { cache: "no-cache" })).json();
+  } catch { $("#today-note").textContent = "施工資料載入失敗，請稍後再試。"; return; }
+  refreshStatus();
+}
+
+function refreshStatus() {
+  const now = new Date();
+  for (const f of cons.features) f.properties.status = workStatus(f.properties, now);
+  map.getSource("cons")?.setData(cons);
+  renderToday();
+}
+
+let userPos = null;
+function renderToday() {
+  const list = cons.features.filter((f) => f.properties.cat === "sewage" && f.properties.status !== "ended");
+  const live = list.filter((f) => f.properties.status === "live").length;
+  $("#today-count").textContent = list.length;
+  const upd = cons.updated ? new Date(cons.updated).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  $("#today-note").textContent = `今天 ${list.length} 處污水工程，現在 ${live} 處正在施工。${userPos ? "依離你的距離排序。" : ""}（${upd} 更新）`;
+  if (userPos) list.sort((a, b) => dist(userPos, firstCoord(a.geometry)) - dist(userPos, firstCoord(b.geometry)));
+  $("#today-list").innerHTML = list.map((f, i) => {
+    const p = f.properties;
+    const d = userPos ? fmtDist(dist(userPos, firstCoord(f.geometry))) + "・" : "";
+    return `<li data-i="${cons.features.indexOf(f)}">
+      <div><span class="tag ${p.status === "live" ? "live" : "off"}">${STATUS_LABEL[p.status]}</span>${p.NLStr ? `<span class="tag traffic">${esc(shortTraffic(p.NLStr))}</span>` : ""}</div>
+      <div class="t">${esc(p.SLocation)}</div>
+      <div class="m">${d}${esc(p.Addtownship)}${esc(p.VillName)}・${esc(p.Start)}～${esc(p.stop)}</div>
+    </li>`;
+  }).join("") || `<li class="muted">今天沒有登記的污水施工。</li>`;
+}
+
+$("#today-list").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-i]");
+  if (!li) return;
+  const f = cons.features[+li.dataset.i];
+  map.flyTo({ center: firstCoord(f.geometry), zoom: 16 });
+  showConsPopup(f);
+  sheet.classList.add("min");
+});
+
+function shortTraffic(s) { return s.length > 14 ? s.slice(0, 14) + "…" : s; }
+const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} 公尺` : `${(m / 1000).toFixed(1)} 公里`);
+
+function showConsPopup(f) {
+  const p = f.properties;
+  const c = f.geometry.type === "Point" ? f.geometry.coordinates : f.geometry.coordinates[0];
+  new maplibregl.Popup({ maxWidth: "300px" }).setLngLat(c).setHTML(`
+    <h4>${esc(p.ConstName)}</h4>
+    <span class="tag ${p.status === "live" ? "live" : "off"}">${STATUS_LABEL[p.status] || ""}</span><br>
+    📍 ${esc(p.SLocation)}<br>
+    📅 ${esc(p.Start)}～${esc(p.stop)}<br>
+    🕗 ${esc(p.ConstTime)}<br>
+    ${p.NLStr ? `🚧 ${esc(p.NLStr)}<br>` : ""}
+    <span class="muted">${esc(p.PPBName)}／${esc(p.Factory)}</span>`).addTo(map);
+}
+
+async function loadAreas() {
+  try { areas = await (await fetch("data/areas.geojson")).json(); } catch {}
+}
+
+async function loadPipes() {
+  try { pipesData = await (await fetch("data/pipes.geojson")).json(); map.getSource("pipes").setData(pipesData); } catch {}
+}
+
+async function loadStats() {
+  try {
+    const s = await (await fetch("data/pipes-stats.json")).json();
+    $("#facts").innerHTML = `<li>已完工污水管約 <b>${s.km.toLocaleString()}</b> 公里（${s.count.toLocaleString()} 段）</li><li>可接管公告區 ${areas.features.length} 區</li><li>管線資料更新：${s.updated}</li>`;
+  } catch {}
+}
+
+// ---- 我家查詢 ----
+async function checkHome(p, label = "") {
+  if (homeMarker) homeMarker.remove();
+  const el = document.createElement("div"); el.className = "pin";
+  homeMarker = new maplibregl.Marker({ element: el }).setLngLat(p).addTo(map);
+  userPos = p; renderToday();
+  switchTab("home"); sheet.classList.remove("min");
+  $("#home-result").innerHTML = `<p class="muted">查詢中…</p>`;
+  map.flyTo({ center: p, zoom: Math.max(map.getZoom(), 17) });
+
+  let nearest = null, nd = Infinity;
+  for (const f of pipesData.features) {
+    const c = firstCoord(f.geometry);
+    if (Math.abs(c[0] - p[0]) > 0.01 || Math.abs(c[1] - p[1]) > 0.01) continue; // 約 1 公里外先略過
+    const d = distToGeometry(p, f.geometry);
+    if (d < nd) { nd = d; nearest = f; }
+  }
+  const area = areas.features.find((f) => inPolygon(p, f.geometry));
+  const near = cons.features.filter((f) => f.properties.cat === "sewage" && f.properties.status !== "ended")
+    .map((f) => [f, dist(p, firstCoord(f.geometry))]).filter(([, d]) => d < 1000).sort((a, b) => a[1] - b[1]);
+
+  const pipeAns = nd <= 30
+    ? `<span class="tag ok">有</span>門口附近約 ${Math.round(nd)} 公尺就有污水管${nearest.properties.dia ? `（管徑 ${nearest.properties.dia} mm）` : ""}。`
+    : nd < 1000 ? `<span class="tag no">不確定</span>最近的污水管約 ${Math.round(nd)} 公尺遠。`
+    : `<span class="tag no">沒有</span>附近 1 公里內沒有已完工的污水管。`;
+  const areaAns = area
+    ? `<span class="tag ok">是</span>位在「${esc(area.properties.name)}」（${esc(area.properties.year)} 年公告）。${area.properties.note ? `<br><span class="muted">${esc(area.properties.note)}</span>` : ""}`
+    : `<span class="tag no">否</span>不在目前的可接管公告區內。`;
+  const consAns = near.length
+    ? near.slice(0, 5).map(([f, d]) => `${fmtDist(d)}｜${esc(f.properties.SLocation)}（${STATUS_LABEL[f.properties.status]}）`).join("<br>")
+    : "1 公里內今天沒有污水施工。";
+
+  $("#home-result").innerHTML = `
+    ${label ? `<p class="muted">${esc(label)}</p>` : ""}
+    <div class="answer"><h3>門口有污水管嗎？</h3><p>${pipeAns}</p></div>
+    <div class="answer"><h3>在可接管公告區嗎？</h3><p>${areaAns}</p></div>
+    <div class="answer"><h3>附近有在挖嗎？</h3><p>${consAns}</p></div>
+    <p class="muted">管線為竣工圖資推算，是否能接管請洽水務局。</p>`;
+}
+
+$("#locate").addEventListener("click", () => {
+  if (!navigator.geolocation) return alert("這個瀏覽器不支援定位");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => checkHome([pos.coords.longitude, pos.coords.latitude], "目前位置"),
+    () => alert("無法取得位置，請改用地址查詢或在地圖上點一下。"),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+});
+
+$("#search").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let q = $("#q").value.trim();
+  if (!q) return;
+  if (!q.includes("桃園")) q = "桃園市" + q;
+  $("#q").blur();
+  try {
+    const u = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&viewbox=120.95,25.15,121.5,24.55&bounded=1&accept-language=zh-TW&q=${encodeURIComponent(q)}`;
+    let r = await (await fetch(u)).json();
+    if (!r.length) { // 門牌常查不到，退到路名
+      const road = q.replace(/\d+(之\d+)?號.*$/, "").replace(/\d+巷.*$/, "");
+      if (road !== q) r = await (await fetch(u.replace(encodeURIComponent(q), encodeURIComponent(road)))).json();
+    }
+    if (!r.length) return alert("找不到這個地址，試試只輸入路名，或直接在地圖上點。");
+    checkHome([+r[0].lon, +r[0].lat], r[0].display_name.split(",").slice(0, 3).join(" "));
+  } catch { alert("地址查詢失敗，請直接在地圖上點你家位置。"); }
+});
+
+// ---- 介面 ----
+const sheet = $("#sheet");
+function switchTab(t) {
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("on", p.dataset.panel === t));
+}
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { switchTab(b.dataset.tab); sheet.classList.remove("min"); }));
+$("#grip").addEventListener("click", () => {
+  if (sheet.classList.contains("min")) sheet.classList.remove("min");
+  else if (sheet.classList.contains("max")) { sheet.classList.remove("max"); sheet.classList.add("min"); }
+  else sheet.classList.add("max");
+});
+$("#legend").addEventListener("change", (e) => {
+  const id = e.target.dataset.layer, vis = e.target.checked ? "visible" : "none";
+  const ids = { cons: ["cons", "cons-line"], "cons-other": ["cons-other"], pipes: ["pipes"], areas: ["areas-fill", "areas-line"] }[id];
+  ids.forEach((l) => map.getLayer(l) && map.setLayoutProperty(l, "visibility", vis));
+});
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

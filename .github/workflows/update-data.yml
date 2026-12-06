@@ -1,0 +1,51 @@
+name: 更新資料
+
+on:
+  schedule:
+    - cron: "7 22 * * *"   # 台灣 06:07 施工資料
+    - cron: "7 4 * * *"    # 台灣 12:07 施工資料
+    - cron: "7 10 * * *"   # 台灣 18:07 施工資料
+    - cron: "23 19 * * 0"  # 台灣週一 03:23 管線 + 公告區（全部）
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "construction / areas / pipes / all"
+        default: all
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 決定要抓什麼
+        id: what
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "v=${{ inputs.what }}" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" = "23 19 * * 0" ]; then echo "v=all" >> $GITHUB_OUTPUT
+          else echo "v=construction" >> $GITHUB_OUTPUT; fi
+
+      - name: 抓資料
+        run: node scripts/fetch.mjs ${{ steps.what.outputs.v }}
+
+
+      - name: 提交
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet && exit 0
+          git commit -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git pull --rebase && git push
