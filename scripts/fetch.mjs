@@ -50,7 +50,7 @@ async function construction() {
   const features = list.map((c) => ({
     type: "Feature",
     geometry: parseShape(c.Shape),
-    properties: { ...Object.fromEntries(keep.map((k) => [k, c[k] ?? ""])), cat: category(c) },
+    properties: { ...Object.fromEntries(keep.map((k) => [k, String(c[k] ?? "").replace(/[\uFFFC\uFFFD]/g, "").trim()])), cat: category(c) },
   })).filter((f) => f.geometry);
   const date = twDate();
 

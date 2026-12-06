@@ -102,7 +102,7 @@ function renderToday() {
     return `<li data-i="${cons.features.indexOf(f)}">
       <div>${tags(p)}${p.NLStr ? `<span class="tag traffic">${esc(shortTraffic(p.NLStr))}</span>` : ""}</div>
       <div class="t">${esc(p.SLocation)}</div>
-      <div class="m">${d}${esc(p.Addtownship)}${esc(p.VillName)}・${esc(p.Start)}～${esc(p.stop)}</div>
+      <div class="m">${d}${esc(p.Addtownship)}・${esc(p.Start)}～${esc(p.stop)}</div>
     </li>`;
   }).join("") || `<li class="muted">今天沒有登記的污水施工。</li>`;
 }
