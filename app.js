@@ -333,6 +333,7 @@ $("#legend").addEventListener("change", (e) => {
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
   // 新版 service worker 接手時重新整理一次，確保看到最新版
+  const hadController = !!navigator.serviceWorker.controller; // 第一次造訪不用重整
   let reloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
 }
