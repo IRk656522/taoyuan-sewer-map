@@ -77,3 +77,14 @@ export function daysLeft(p, now = new Date()) {
   return Math.round((end - today) / 864e5) + 1;
 }
 export const startsToday = (p, now = new Date()) => ymd(p.Start) === new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10);
+
+// 工期進度：第幾天、共幾天、百分比
+export function progress(p, now = new Date()) {
+  if (!p.Start || !p.stop) return null;
+  const today = new Date(new Date(now.getTime() + 8 * 3600e3).toISOString().slice(0, 10));
+  const s = new Date(ymd(p.Start)), e = new Date(ymd(p.stop));
+  const total = Math.round((e - s) / 864e5) + 1;
+  if (!(total > 0)) return null;
+  const day = Math.min(total, Math.max(0, Math.round((today - s) / 864e5) + 1));
+  return { day, total, pct: Math.round((day / total) * 100) };
+}

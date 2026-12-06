@@ -53,3 +53,7 @@ assert.equal(townName("68000030"), "大溪區");
 assert.equal(townName("68000070030"), "龜山區");
 assert.equal(townName("68500"), "未知");
 console.log("ok4");
+import { progress } from "../lib.js";
+assert.deepEqual(progress({ Start: "2026/10/11", stop: "2026/12/09" }, new Date("2026-12-06T10:00:00+08:00")), { day: 57, total: 60, pct: 95 });
+assert.deepEqual(progress({ Start: "2026/12/10", stop: "2026/12/19" }, new Date("2026-12-06T10:00:00+08:00")), { day: 0, total: 10, pct: 0 });
+console.log("ok5");

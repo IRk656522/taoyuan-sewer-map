@@ -1,4 +1,4 @@
-import { workStatus, STATUS_LABEL, daysLeft, startsToday, dist, distToGeometry, inPolygon, firstCoord } from "./lib.js";
+import { workStatus, STATUS_LABEL, daysLeft, startsToday, progress, dist, distToGeometry, inPolygon, firstCoord } from "./lib.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -98,7 +98,9 @@ function renderToday() {
   $("#today-count").textContent = list.length;
   $("#chips").innerHTML = `<button data-f="sewage" class="${listFilter === "sewage" ? "on" : ""}">污水工程 ${nSew}</button><button data-f="all" class="${listFilter === "all" ? "on" : ""}">全部施工 ${active.length}</button>`;
   const upd = cons.updated ? new Date(cons.updated).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-  $("#today-note").textContent = `今天 ${list.length} 處${listFilter === "all" ? "" : "污水"}工程，現在 ${live} 處正在施工。${userPos ? "依離你的距離排序。" : ""}（${upd} 更新）`;
+  const gs = list.map((f) => progress(f.properties)).filter(Boolean);
+  const avg = gs.length ? Math.round(gs.reduce((a, g) => a + g.pct, 0) / gs.length) : null;
+  $("#today-note").textContent = `今天 ${list.length} 處${listFilter === "all" ? "" : "污水"}工程，現在 ${live} 處正在施工${avg != null ? `，工期平均已過 ${avg}%` : ""}。${userPos ? "依離你的距離排序。" : ""}（${upd} 更新）`;
   if (userPos) list.sort((a, b) => dist(userPos, firstCoord(a.geometry)) - dist(userPos, firstCoord(b.geometry)));
   $("#today-list").innerHTML = list.map((f, i) => {
     const p = f.properties;
@@ -108,6 +110,7 @@ function renderToday() {
       <div class="t">${esc(p.SLocation)}</div>
       ${listFilter === "all" ? `<div class="m">${p.cat === "sewage" ? "🟥" : "⬜"} ${CAT_LABEL[p.cat]}｜${esc(p.PPBName)}</div>` : ""}
       <div class="m">${d}${esc(p.Addtownship)}・${esc(p.Start)}～${esc(p.stop)}</div>
+      ${progBar(p)}
     </li>`;
   }).join("") || `<li class="muted">今天沒有登記的${listFilter === "all" ? "" : "污水"}施工。</li>`;
 }
@@ -136,6 +139,12 @@ function tags(p) {
     + (startsToday(p, now) ? `<span class="tag new">今天開工</span>` : left != null && left <= 3 ? `<span class="tag ok">剩 ${left} 天</span>` : left != null ? `<span class="tag off">還有 ${left} 天</span>` : "");
 }
 
+function progBar(p) {
+  const g = progress(p);
+  if (!g) return "";
+  return `<div class="prog"><span class="pw"><i style="width:${g.pct}%"></i></span><span class="pt">第 ${g.day}／${g.total} 天・${g.pct}%</span></div>`;
+}
+
 function shortTraffic(s) { return s.length > 14 ? s.slice(0, 14) + "…" : s; }
 const fmtDist = (m) => (m < 1000 ? `${Math.round(m)} 公尺` : `${(m / 1000).toFixed(1)} 公里`);
 
@@ -146,7 +155,8 @@ function showConsPopup(f) {
     <h4>${esc(p.ConstName)}</h4>
     ${tags(p)}<br>
     📍 ${esc(p.SLocation)}<br>
-    📅 ${esc(p.Start)}～${esc(p.stop)}<br>
+    📅 ${esc(p.Start)}～${esc(p.stop)}${(() => { const g = progress(p); return g ? `（第 ${g.day}／${g.total} 天）` : ""; })()}<br>
+    ${progBar(p)}
     🕗 ${esc(p.ConstTime)}<br>
     ${p.NLStr ? `🚧 ${esc(p.NLStr)}<br>` : ""}
     ${p.nearby ? `🔁 附近 150 公尺內另有 ${p.nearby} 件工程紀錄<br>` : ""}
