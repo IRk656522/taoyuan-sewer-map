@@ -153,9 +153,13 @@ async function pipesFor(botName) {
   return [...pipes.values()];
 }
 
-// TOWN_ID 例：6800700 → 第 7 區（龜山）
+// TOWN_ID 有幾種寫法：6800700、68000070、68000070030 → 07（龜山）
 const TOWNS = ["", "桃園區", "中壢區", "大溪區", "楊梅區", "蘆竹區", "大園區", "龜山區", "八德區", "龍潭區", "平鎮區", "新屋區", "觀音區", "復興區"];
-const townName = (id) => TOWNS[+String(id || "").slice(3, 6)] || "未知";
+export function townName(id) {
+  const s = String(id || "");
+  const n = s.startsWith("68000") && s.length >= 8 ? s.slice(5, 7) : s.startsWith("680") && s.length === 7 ? s.slice(3, 5) : "";
+  return TOWNS[+n] || "未知";
+}
 
 export function buildStats(features) {
   const r1 = (m) => Math.round(m / 100) / 10; // 公尺 → 公里，一位小數

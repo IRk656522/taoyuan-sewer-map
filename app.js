@@ -88,13 +88,17 @@ function refreshStatus() {
   renderToday();
 }
 
-let userPos = null;
+let userPos = null, listFilter = "sewage";
+const CAT_LABEL = { sewage: "污水", rain: "雨水", other: "其他" };
 function renderToday() {
-  const list = cons.features.filter((f) => f.properties.cat === "sewage" && f.properties.status !== "ended");
+  const active = cons.features.filter((f) => f.properties.status !== "ended");
+  const list = active.filter((f) => listFilter === "all" || f.properties.cat === "sewage");
   const live = list.filter((f) => f.properties.status === "live").length;
+  const nSew = active.filter((f) => f.properties.cat === "sewage").length;
   $("#today-count").textContent = list.length;
+  $("#chips").innerHTML = `<button data-f="sewage" class="${listFilter === "sewage" ? "on" : ""}">污水工程 ${nSew}</button><button data-f="all" class="${listFilter === "all" ? "on" : ""}">全部施工 ${active.length}</button>`;
   const upd = cons.updated ? new Date(cons.updated).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
-  $("#today-note").textContent = `今天 ${list.length} 處污水工程，現在 ${live} 處正在施工。${userPos ? "依離你的距離排序。" : ""}（${upd} 更新）`;
+  $("#today-note").textContent = `今天 ${list.length} 處${listFilter === "all" ? "" : "污水"}工程，現在 ${live} 處正在施工。${userPos ? "依離你的距離排序。" : ""}（${upd} 更新）`;
   if (userPos) list.sort((a, b) => dist(userPos, firstCoord(a.geometry)) - dist(userPos, firstCoord(b.geometry)));
   $("#today-list").innerHTML = list.map((f, i) => {
     const p = f.properties;
@@ -102,10 +106,20 @@ function renderToday() {
     return `<li data-i="${cons.features.indexOf(f)}">
       <div>${tags(p)}${p.NLStr ? `<span class="tag traffic">${esc(shortTraffic(p.NLStr))}</span>` : ""}</div>
       <div class="t">${esc(p.SLocation)}</div>
+      ${listFilter === "all" ? `<div class="m">${p.cat === "sewage" ? "🟥" : "⬜"} ${CAT_LABEL[p.cat]}｜${esc(p.PPBName)}</div>` : ""}
       <div class="m">${d}${esc(p.Addtownship)}・${esc(p.Start)}～${esc(p.stop)}</div>
     </li>`;
-  }).join("") || `<li class="muted">今天沒有登記的污水施工。</li>`;
+  }).join("") || `<li class="muted">今天沒有登記的${listFilter === "all" ? "" : "污水"}施工。</li>`;
 }
+
+$("#chips").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-f]");
+  if (!b) return;
+  listFilter = b.dataset.f;
+  const cb = document.querySelector('#legend input[data-layer="cons-other"]');
+  cb.checked = listFilter === "all"; cb.dispatchEvent(new Event("change", { bubbles: true }));
+  renderToday();
+});
 
 $("#today-list").addEventListener("click", (e) => {
   const li = e.target.closest("li[data-i]");
@@ -168,7 +182,7 @@ function renderProgress(s) {
   const step = yMax > 400 ? 200 : yMax > 200 ? 100 : 50;
   const grid = Array.from({ length: Math.floor(yMax / step) + 1 }, (_, i) => i * step)
     .map((v) => `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e3e8eb"/><text x="${P.l - 4}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join("");
-  const xt = [x0, Math.round((x0 + x1) / 2), x1].map((x) => `<text x="${X(x)}" y="${H - 6}" text-anchor="middle">${x}</text>`).join("");
+  const xt = [[x0, "start"], [Math.round((x0 + x1) / 2), "middle"], [x1, "end"]].map(([x, a]) => `<text x="${X(x)}" y="${H - 6}" text-anchor="${a}">${x}</text>`).join("");
   const line = pts.map(([x, v], i) => `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(v).toFixed(1)}`).join("");
   const last = pts.at(-1);
   const chart = pts.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="污水管累積完工公里數">
