@@ -108,6 +108,28 @@ async function areas() {
   console.log(`areas: ${features.length} 區`);
 }
 
+// 污水「期程與範圍」：規劃中／施工中／已完工未通水／可接管，含預定可接管日
+const SCHEDULE_STATUS = ["規劃中", "施工中", "已完工未通水", "可接管"];
+async function schedule() {
+  const r = await fetch(BASE + "SewageSewer/GetSewageFutureScheduleData");
+  if (!r.ok) throw new Error(`schedule HTTP ${r.status}`);
+  const list = await r.json();
+  const features = list.map((a) => ({
+    type: "Feature",
+    geometry: wktToGeom(a.wkt_wgs84),
+    properties: {
+      id: a.id, name: a.name || "", outline: a.streetOutline || "", note: a.note || "",
+      start: dotnetDate(a.startAt), end: dotnetDate(a.endOn),
+      status: a.status, statusName: SCHEDULE_STATUS[a.status] || "",
+      organizer: a.organizer || "", company: a.constructionCompany || "",
+      docDate: dotnetDate(a.docAnnouncementDate), docNum: a.docNum || "",
+    },
+  })).filter((f) => f.geometry).sort((a, b) => a.properties.id - b.properties.id);
+  await writeFile(DATA + "schedule.geojson", JSON.stringify({ type: "FeatureCollection", features }));
+  const n = {}; for (const f of features) n[f.properties.statusName] = (n[f.properties.statusName] || 0) + 1;
+  console.log(`schedule: ${features.length} 區`, n);
+}
+
 function wktToGeom(wkt) {
   if (!wkt) return null;
   const nums = (s) => s.trim().split(",").map((p) => p.trim().split(/\s+/).map(Number).map((n) => Math.round(n * 1e6) / 1e6));
@@ -216,7 +238,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()
   const what = process.argv[2] || "all";
   await mkdir(DATA, { recursive: true });
   if (what === "construction" || what === "all") await construction();
-  if (what === "areas" || what === "all") await areas();
+  if (what === "areas" || what === "all") { await areas(); await schedule(); }
   if (what === "pipes" || what === "all") await pipes();
 }
 

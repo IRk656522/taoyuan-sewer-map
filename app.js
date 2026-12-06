@@ -23,13 +23,20 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
-let cons = { features: [] }, areas = { features: [] }, pipesData = { features: [] };
+let cons = { features: [] }, areas = { features: [] }, pipesData = { features: [] }, sched = { features: [] };
+const SCHED_COLOR = ["match", ["get", "status"], 0, "#9aa8b5", 1, "#f08c3a", 2, "#f2c230", 3, "#2f9e6b", "#9aa8b5"];
+const SCHED_HINT = ["還在規劃，尚未發包施工", "污水管施工中", "管線完工，等待通水", "已可申請接管"];
 let homeMarker = null;
 
 map.on("load", async () => {
   map.addSource("areas", { type: "geojson", data: "data/areas.geojson" });
-  map.addLayer({ id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": "#2f9e6b", "fill-opacity": 0.15 } });
-  map.addLayer({ id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#2f9e6b", "line-width": 1.5 } });
+  map.addLayer({ id: "areas-fill", type: "fill", source: "areas", paint: { "fill-color": "#2f9e6b", "fill-opacity": 0.15 }, layout: { visibility: "none" } });
+  map.addLayer({ id: "areas-line", type: "line", source: "areas", paint: { "line-color": "#2f9e6b", "line-width": 1.5 }, layout: { visibility: "none" } });
+
+  map.addSource("sched", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "sched-fill", type: "fill", source: "sched", paint: { "fill-color": SCHED_COLOR, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.28, 16, 0.12] } });
+  map.addLayer({ id: "sched-line", type: "line", source: "sched", paint: { "line-color": SCHED_COLOR, "line-width": 1.2, "line-dasharray": [2, 1] } });
+  // 點範圍內任一處 = 我家查詢，結果在下方面板
 
   map.addSource("pipes", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
   map.addLayer({
@@ -66,7 +73,7 @@ map.on("load", async () => {
   });
   map.on("click", (e) => { if (!e.defaultPrevented) checkHome([e.lngLat.lng, e.lngLat.lat]); });
 
-  await Promise.all([loadCons(), loadAreas(), loadPipes()]);
+  await Promise.all([loadCons(), loadAreas(), loadPipes(), loadSched()]);
   loadStats();
   setInterval(refreshStatus, 60_000);
 });
@@ -163,6 +170,23 @@ function showConsPopup(f) {
     <span class="muted">${esc(p.PPBName)}／${esc(p.Factory)}</span>`).addTo(map);
 }
 
+async function loadSched() {
+  try { sched = await (await fetch("data/schedule.geojson")).json(); map.getSource("sched").setData(sched); } catch {}
+}
+
+const ymdTW = (s) => (s ? s.replace(/-/g, "/") : "");
+function schedHTML(p) {
+  const endLabel = p.status === 3 ? "可接管日" : "預定可接管日";
+  return `<h4>${esc(p.name)}</h4>
+    <span class="tag s${p.status}">${esc(p.statusName)}</span><span class="muted">${SCHED_HINT[p.status] || ""}</span><br>
+    ${p.outline ? `📍 範圍：${esc(p.outline)}<br>` : ""}
+    ${p.start ? `🛠 預定開工：${ymdTW(p.start)}<br>` : ""}
+    ${p.end ? `✅ ${endLabel}：<b>${ymdTW(p.end)}</b><br>` : ""}
+    ${p.company ? `🏗 ${esc(p.company)}<br>` : ""}
+    ${p.docNum ? `<span class="muted">公告 ${ymdTW(p.docDate)} ${esc(p.docNum)}</span><br>` : ""}
+    ${p.note ? `<span class="muted">${esc(p.note)}</span>` : ""}`;
+}
+
 async function loadAreas() {
   try { areas = await (await fetch("data/areas.geojson")).json(); } catch {}
 }
@@ -234,6 +258,7 @@ async function checkHome(p, label = "") {
     if (d < nd) { nd = d; nearest = f; }
   }
   const area = areas.features.find((f) => inPolygon(p, f.geometry));
+  const plans = sched.features.filter((f) => inPolygon(p, f.geometry)).map((f) => f.properties).sort((a, b) => b.status - a.status);
   const near = cons.features.filter((f) => f.properties.cat === "sewage" && f.properties.status !== "ended")
     .map((f) => [f, dist(p, firstCoord(f.geometry))]).filter(([, d]) => d < 1000).sort((a, b) => a[1] - b[1]);
 
@@ -250,6 +275,7 @@ async function checkHome(p, label = "") {
 
   $("#home-result").innerHTML = `
     ${label ? `<p class="muted">${esc(label)}</p>` : ""}
+    <div class="answer"><h3>什麼時候能接污水管？</h3>${plans.length ? plans.map((x) => `<div>${schedHTML(x)}</div>`).join("<hr>") : `<p><span class="tag no">無資料</span>這裡不在市府公布的污水期程範圍內。</p>`}</div>
     <div class="answer"><h3>門口有污水管嗎？</h3><p>${pipeAns}</p></div>
     <div class="answer"><h3>在可接管公告區嗎？</h3><p>${areaAns}</p></div>
     <div class="answer"><h3>附近有在挖嗎？</h3><p>${consAns}</p></div>
@@ -297,7 +323,7 @@ $("#grip").addEventListener("click", () => {
 });
 $("#legend").addEventListener("change", (e) => {
   const id = e.target.dataset.layer, vis = e.target.checked ? "visible" : "none";
-  const ids = { cons: ["cons", "cons-line"], "cons-other": ["cons-other"], pipes: ["pipes"], areas: ["areas-fill", "areas-line"] }[id];
+  const ids = { cons: ["cons", "cons-line"], "cons-other": ["cons-other"], pipes: ["pipes"], areas: ["areas-fill", "areas-line"], sched: ["sched-fill", "sched-line"] }[id];
   ids.forEach((l) => map.getLayer(l) && map.setLayoutProperty(l, "visibility", vis));
 });
 
